@@ -1,0 +1,13 @@
+version: '3.8'
+
+services:
+  imdb-api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    container_name: imdb_classifier_container
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./models:/app/models
+    restart: unless-stopped
