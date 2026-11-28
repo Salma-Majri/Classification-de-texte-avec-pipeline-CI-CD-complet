@@ -3,6 +3,4 @@ venv/
 __pycache__/
 .git/
 .dvc/
-data/
-models/
 .pytest_cache/
