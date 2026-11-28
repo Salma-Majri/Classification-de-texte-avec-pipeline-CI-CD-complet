@@ -26,7 +26,7 @@ def test_seuil_de_performance(model):
     import pandas as pd
     from sklearn.metrics import accuracy_score
     
-    dataset = load_dataset("imdb", split="test[:1000]") # 1000 exemples pour aller vite
+    dataset = load_dataset("stanfordnlp/imdb", split="test[:1000]") # 1000 exemples pour aller vite
     df = pd.DataFrame(dataset)
     df["clean"] = df["text"].apply(clean_text)
     
