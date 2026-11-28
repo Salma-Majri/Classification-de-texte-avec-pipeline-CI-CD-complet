@@ -2,12 +2,16 @@ import os
 import joblib
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
+from prometheus_fastapi_instrumentator import Instrumentator
 
 app = FastAPI(
     title="API de Classification de Texte - IMDB",
     version="1.0.0",
     description="API FastAPI pour la classification des avis IMDB (Projet MLOps)"
 )
+
+# Instrumentation Prometheus pour l'exposition de /metrics
+Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
 # Chargement du modèle entraîné (géré par DVC dans models/model.pkl)
 MODEL_PATH = os.path.join("models", "model.pkl")
