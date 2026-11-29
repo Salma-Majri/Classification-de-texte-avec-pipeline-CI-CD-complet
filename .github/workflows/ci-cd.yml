@@ -202,7 +202,7 @@ jobs:
   # =========================================================================
   cml-report:
     name: 5. CML - Rapport d'évaluation
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04 
     if: github.event_name == 'pull_request'
 
     steps:
@@ -241,7 +241,9 @@ jobs:
           python src/train.py --sample 2000 >> report.md
 
       - name: Setup CML
-        uses: iterative/setup-cml@v1
+        uses: iterative/setup-cml@v2
+        with:
+          vega: false    
 
       - name: Publish CML Report to PR
         env:
