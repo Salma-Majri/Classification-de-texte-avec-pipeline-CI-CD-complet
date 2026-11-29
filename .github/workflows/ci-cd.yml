@@ -204,6 +204,10 @@ jobs:
     name: 5. CML - Rapport d'évaluation
     runs-on: ubuntu-22.04 
     if: github.event_name == 'pull_request'
+    permissions:
+        contents: write
+        pull-requests: write
+        issues: write
 
     steps:
       - name: Checkout repository
