@@ -128,15 +128,15 @@ jobs:
       - name: Backup Previous Stable Version & Promote to Production
         run: |
           if docker pull ${{ env.IMAGE_NAME }}:stable; then
-            docker tag ${{ env.IMAGE_NAME }}:stable${{ env.IMAGE_NAME }}:previous-stable
+            docker tag ${{ env.IMAGE_NAME }}:stable ${{ env.IMAGE_NAME }}:previous-stable
             docker push ${{ env.IMAGE_NAME }}:previous-stable
           else
             echo "Premier déploiement : aucune version stable précédente."
           fi
 
           docker pull ${{ env.IMAGE_NAME }}:staging-${{ github.sha }}
-          docker tag ${{ env.IMAGE_NAME }}:staging-${{ github.sha }}${{ env.IMAGE_NAME }}:latest
-          docker tag ${{ env.IMAGE_NAME }}:staging-${{ github.sha }}${{ env.IMAGE_NAME }}:stable
+          docker tag ${{ env.IMAGE_NAME }}:staging-${{ github.sha }} ${{ env.IMAGE_NAME }}:latest
+          docker tag ${{ env.IMAGE_NAME }}:staging-${{ github.sha }} ${{ env.IMAGE_NAME }}:stable
           docker push ${{ env.IMAGE_NAME }}:latest
           docker push ${{ env.IMAGE_NAME }}:stable
 
@@ -182,7 +182,7 @@ jobs:
           docker rm api-staging api-production 2>/dev/null || true
 
           if docker pull ${{ env.IMAGE_NAME }}:previous-stable; then
-            docker tag ${{ env.IMAGE_NAME }}:previous-stable${{ env.IMAGE_NAME }}:latest
+            docker tag ${{ env.IMAGE_NAME }}:previous-stable ${{ env.IMAGE_NAME }}:latest
             docker push ${{ env.IMAGE_NAME }}:latest
             docker run -d -p 8000:8000 --name api-production-rollback ${{ env.IMAGE_NAME }}:previous-stable
             sleep 15
