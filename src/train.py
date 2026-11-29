@@ -31,7 +31,7 @@ def main():
     args = parser.parse_args()
 
     print("Chargement du dataset IMDB...")
-    dataset = load_dataset("imdb")
+    dataset = load_dataset("stanfordnlp/imdb")
     df = pd.concat([
         pd.DataFrame(dataset["train"]),
         pd.DataFrame(dataset["test"]),
