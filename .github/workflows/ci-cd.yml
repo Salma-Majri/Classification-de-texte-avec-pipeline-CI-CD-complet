@@ -231,6 +231,8 @@ jobs:
           dvc pull
 
       - name: Train and Capture Metrics Report
+        env:
+          PYTHONPATH: ${{ github.workspace }}  
         run: |
           echo "## 📊 Rapport d'Évaluation du Modèle IMDB (CML)" > report.md
           echo "" >> report.md
