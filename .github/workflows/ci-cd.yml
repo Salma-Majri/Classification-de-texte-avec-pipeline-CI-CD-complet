@@ -86,7 +86,6 @@ jobs:
           echo "Déploiement de la version staging-${{ github.sha }} en préproduction..."
           docker pull ${{ env.IMAGE_NAME }}:staging-${{ github.sha }}
           
-          # Injection des identifiants DVC pour que le conteneur puisse pull le modèle
           docker run -d -p 8001:8000 \
             -e DVC_REMOTE_AUTH=basic \
             -e DVC_REMOTE_USER=${{ secrets.MLFLOW_TRACKING_USERNAME }} \
@@ -94,24 +93,16 @@ jobs:
             --name api-staging \
             ${{ env.IMAGE_NAME }}:staging-${{ github.sha }}
 
-          echo "Attente du chargement du modèle (dvc pull dans le conteneur)..."
+          echo "Attente du chargement du modèle..."
           for i in $(seq 1 30); do
             if curl -sf http://localhost:8001/health | grep -q '"model_loaded":true'; then
               echo "Modèle chargé avec succès !"
               break
             fi
-            echo "Tentative $i/30..."
             sleep 2
           done
 
-          echo "--- Logs du conteneur en cas d'erreur ---"
-          docker logs api-staging
-          echo "----------------------------------------"
-
-          echo "Test /health sur Staging..."
           curl --fail http://localhost:8001/health
-
-          echo "Test /predict sur Staging..."
           curl --fail -X POST "http://localhost:8001/predict" \
             -H "Content-Type: application/json" \
             -d '{"text": "This movie was an absolute masterpiece!"}'
@@ -136,19 +127,16 @@ jobs:
 
       - name: Backup Previous Stable Version & Promote to Production
         run: |
-          # Sauvegarde de l'ancienne image stable pour le rollback si elle existe
           if docker pull ${{ env.IMAGE_NAME }}:stable; then
-            docker tag ${{ env.IMAGE_NAME }}:stable ${{ env.IMAGE_NAME }}:previous-stable
+            docker tag ${{ env.IMAGE_NAME }}:stable${{ env.IMAGE_NAME }}:previous-stable
             docker push ${{ env.IMAGE_NAME }}:previous-stable
-            echo "Ancienne version sauvegardée sous :previous-stable"
           else
             echo "Premier déploiement : aucune version stable précédente."
           fi
 
-          # Promotion de l'image Staging validée vers Production (:latest et :stable)
           docker pull ${{ env.IMAGE_NAME }}:staging-${{ github.sha }}
-          docker tag ${{ env.IMAGE_NAME }}:staging-${{ github.sha }} ${{ env.IMAGE_NAME }}:latest
-          docker tag ${{ env.IMAGE_NAME }}:staging-${{ github.sha }} ${{ env.IMAGE_NAME }}:stable
+          docker tag ${{ env.IMAGE_NAME }}:staging-${{ github.sha }}${{ env.IMAGE_NAME }}:latest
+          docker tag ${{ env.IMAGE_NAME }}:staging-${{ github.sha }}${{ env.IMAGE_NAME }}:stable
           docker push ${{ env.IMAGE_NAME }}:latest
           docker push ${{ env.IMAGE_NAME }}:stable
 
@@ -161,18 +149,14 @@ jobs:
             --name api-production \
             ${{ env.IMAGE_NAME }}:stable
 
-          echo "Attente du chargement du modèle en production..."
           for i in $(seq 1 30); do
             if curl -sf http://localhost:8000/health | grep -q '"model_loaded":true'; then
-              echo "Modèle chargé en production !"
               break
             fi
             sleep 2
           done
 
-          docker logs api-production
           curl --fail http://localhost:8000/health
-          echo "Déploiement en Production réussi et vérifié !"
           docker stop api-production && docker rm api-production
 
   # =========================================================================
@@ -193,40 +177,72 @@ jobs:
 
       - name: Execute Automatic Rollback to Previous Stable Version
         run: |
-          echo "ALERTE : Échec détecté lors du déploiement ! Déclenchement du retour arrière automatique..."
+          echo "ALERTE : Échec détecté ! Déclenchement du rollback..."
           docker stop api-staging api-production 2>/dev/null || true
           docker rm api-staging api-production 2>/dev/null || true
 
           if docker pull ${{ env.IMAGE_NAME }}:previous-stable; then
-            echo "Restauration de l'image :previous-stable..."
-            docker tag ${{ env.IMAGE_NAME }}:previous-stable ${{ env.IMAGE_NAME }}:latest
+            docker tag ${{ env.IMAGE_NAME }}:previous-stable${{ env.IMAGE_NAME }}:latest
             docker push ${{ env.IMAGE_NAME }}:latest
-            
-            docker run -d -p 8000:8000 \
-              -e DVC_REMOTE_AUTH=basic \
-              -e DVC_REMOTE_USER=${{ secrets.MLFLOW_TRACKING_USERNAME }} \
-              -e DVC_REMOTE_PASSWORD=${{ secrets.MLFLOW_TRACKING_PASSWORD }} \
-              --name api-production-rollback \
-              ${{ env.IMAGE_NAME }}:previous-stable
-
+            docker run -d -p 8000:8000 --name api-production-rollback ${{ env.IMAGE_NAME }}:previous-stable
             sleep 15
             curl --fail http://localhost:8000/health
-            echo "ROLLBACK RÉUSSI : L'API est revenue à la dernière version stable."
             docker stop api-production-rollback && docker rm api-production-rollback
           elif docker pull ${{ env.IMAGE_NAME }}:stable; then
-            echo "Restauration de l'image :stable..."
-            docker run -d -p 8000:8000 \
-              -e DVC_REMOTE_AUTH=basic \
-              -e DVC_REMOTE_USER=${{ secrets.MLFLOW_TRACKING_USERNAME }} \
-              -e DVC_REMOTE_PASSWORD=${{ secrets.MLFLOW_TRACKING_PASSWORD }} \
-              --name api-production-rollback \
-              ${{ env.IMAGE_NAME }}:stable
-
+            docker run -d -p 8000:8000 --name api-production-rollback ${{ env.IMAGE_NAME }}:stable
             sleep 15
             curl --fail http://localhost:8000/health
-            echo "ROLLBACK RÉUSSI : L'API est revenue à la version :stable."
             docker stop api-production-rollback && docker rm api-production-rollback
           else
-            echo "Aucune image stable précédente trouvée (premier déploiement). Ignoré."
             exit 0
           fi
+
+  # =========================================================================
+  # JOB 5 : CML - Rapport d'évaluation automatique sur les PRs
+  # =========================================================================
+  cml-report:
+    name: 5. CML - Rapport d'évaluation
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-api.txt
+          pip install dvc dvc-s3 datasets pandas scikit-learn
+
+      - name: Pull Model with DVC
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MLFLOW_TRACKING_USERNAME }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MLFLOW_TRACKING_PASSWORD }}
+        run: |
+          dvc remote modify --local origin auth basic
+          dvc remote modify --local origin user ${{ secrets.MLFLOW_TRACKING_USERNAME }}
+          dvc remote modify --local origin password ${{ secrets.MLFLOW_TRACKING_PASSWORD }}
+          dvc pull
+
+      - name: Train and Capture Metrics Report
+        run: |
+          echo "## 📊 Rapport d'Évaluation du Modèle IMDB (CML)" > report.md
+          echo "" >> report.md
+          echo "**Réalisé par :** Salma Majri & Fatima-Zahra Massane" >> report.md
+          echo "" >> report.md
+          python src/train.py --sample 2000 >> report.md
+
+      - name: Setup CML
+        uses: iterative/setup-cml@v1
+
+      - name: Publish CML Report to PR
+        env:
+          REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cml comment create report.md
